@@ -13,6 +13,7 @@ Our `gowebdav` library allows to perform following actions on the remote WebDAV 
 
 * [create path](#create-path-on-a-webdav-server)
 * [get files list](#get-files-list)
+* [walk a directory tree](#walk-a-directory-tree)
 * [download file](#download-file-to-byte-array)
 * [upload file](#upload-file-from-byte-array)
 * [get information about specified file/folder](#get-information-about-specified-filefolder)
@@ -65,6 +66,23 @@ for _, file := range files {
     //notice that [file] has os.FileInfo type
     fmt.Println(file.Name())
 }
+```
+
+### Walk a directory tree
+`Walk` uses ordinary directory listings instead of asking the server for a
+recursive listing. The callback receives remote paths and can skip a directory
+by returning `filepath.SkipDir`.
+
+```go
+err := c.Walk("folder", func(remotePath string, info os.FileInfo, err error) error {
+    if err != nil {
+        return err
+    }
+    if !info.IsDir() {
+        fmt.Println(remotePath)
+    }
+    return nil
+})
 ```
 
 ### Download file to byte array
