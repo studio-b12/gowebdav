@@ -816,3 +816,46 @@ func TestWriteStreamWithLengthIncorrectContentLength(t *testing.T) {
 		t.Fatalf("got: expected error on invalid content length")
 	}
 }
+
+func TestReadDirSelfLast(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusMultiStatus)
+		fmt.Fprint(w, `<D:multistatus xmlns:D="DAV:">
+			<D:response><D:href>/dav/my%20dir/file.txt</D:href>
+				<D:propstat><D:prop><D:resourcetype/></D:prop>
+				<D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>
+			<D:response><D:href>/dav/my%20dir/sub/</D:href>
+				<D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop>
+				<D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>
+			<D:response><D:href>/dav/my%20dir</D:href>
+				<D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop>
+				<D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>
+		</D:multistatus>`)
+	}))
+	defer srv.Close()
+
+	files, err := NewClient(srv.URL+"/dav", "", "").ReadDir("my dir")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 2 || files[0].Name() != "file.txt" || files[1].Name() != "sub" || !files[1].IsDir() {
+		t.Fatalf("unexpected directory listing: %v", files)
+	}
+}
+
+func TestReadDirOnFile(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusMultiStatus)
+		fmt.Fprintf(w, `<D:multistatus xmlns:D="DAV:">
+			<D:response><D:href>http://%s/dav/file.txt</D:href>
+				<D:propstat><D:prop><D:resourcetype/></D:prop>
+				<D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>
+		</D:multistatus>`, r.Host)
+	}))
+	defer srv.Close()
+
+	_, err := NewClient(srv.URL+"/dav", "", "").ReadDir("file.txt")
+	if !IsErrCode(err, http.StatusMethodNotAllowed) {
+		t.Fatalf("expected 405 for a file, got %v", err)
+	}
+}
