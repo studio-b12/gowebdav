@@ -117,12 +117,16 @@ func getProps(r *response, status string) *props {
 func (c *Client) ReadDir(path string) ([]os.FileInfo, error) {
 	path = FixSlashes(path)
 	files := make([]os.FileInfo, 0)
-	skipSelf := true
+	dir, err := url.Parse(PathEscape(Join(c.root, path)))
+	if err != nil {
+		return nil, NewPathErrorErr("ReadDir", path, err)
+	}
 	parse := func(resp interface{}) error {
 		r := resp.(*response)
 
-		if skipSelf {
-			skipSelf = false
+		// A multistatus response can list children before the directory itself.
+		href, err := url.Parse(r.Href)
+		if err == nil && FixSlash(href.Path) == dir.Path {
 			if p := getProps(r, "200"); p != nil && p.Type.Local == "collection" {
 				r.Props = nil
 				return nil
@@ -132,8 +136,8 @@ func (c *Client) ReadDir(path string) ([]os.FileInfo, error) {
 
 		if p := getProps(r, "200"); p != nil {
 			f := new(File)
-			if ps, err := url.PathUnescape(r.Href); err == nil {
-				f.name = pathpkg.Base(ps)
+			if err == nil {
+				f.name = pathpkg.Base(href.Path)
 			} else {
 				f.name = p.Name
 			}
@@ -158,7 +162,7 @@ func (c *Client) ReadDir(path string) ([]os.FileInfo, error) {
 		return nil
 	}
 
-	err := c.propfind(path, false,
+	err = c.propfind(path, false,
 		`<d:propfind xmlns:d='DAV:'>
 			<d:prop>
 				<d:displayname/>
